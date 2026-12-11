@@ -80,7 +80,14 @@ const Navbar = ({
           </div>
 
           <div className="navbar-actions">
-            <div className="online-indicator">
+            <div
+              className="online-indicator"
+              title={
+                onlineUsers.length > 0
+                  ? onlineUsers.map((u) => u.name).join(", ")
+                  : "No active viewers"
+              }
+            >
               <span className="online-dot" />
               <span>{onlineUsers.length} online</span>
             </div>

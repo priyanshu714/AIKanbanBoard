@@ -31,6 +31,7 @@ const io = new Server(server, {
   cors: {
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    credentials: true,
   },
 });
 
@@ -53,31 +54,52 @@ const emitPresence = (boardId) => {
 io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
-  socket.on('JOIN_BOARD', ({ boardId, user }) => {
+  socket.on('JOIN_BOARD', ({ boardId, user } = {}) => {
     if (!boardId) return;
     const roomId = boardId.toString();
+
+    // Clean up previous board room if switching boards without an explicit LEAVE_BOARD
+    const prevRoomId = socket.data.boardId;
+    if (prevRoomId && prevRoomId !== roomId) {
+      socket.leave(prevRoomId);
+      if (boardViewers.has(prevRoomId)) {
+        boardViewers.get(prevRoomId).delete(socket.id);
+        if (boardViewers.get(prevRoomId).size === 0) {
+          boardViewers.delete(prevRoomId);
+        }
+        emitPresence(prevRoomId);
+      }
+    }
+
     socket.join(roomId);
     socket.data.boardId = roomId;
 
     if (!boardViewers.has(roomId)) {
       boardViewers.set(roomId, new Map());
     }
-    if (user && user._id) {
+    const userId = user?._id || user?.id;
+    if (userId) {
       boardViewers.get(roomId).set(socket.id, {
-        _id: user._id,
+        _id: userId.toString(),
         name: user.name,
         avatar: user.avatar || '',
       });
-      emitPresence(roomId);
     }
+    emitPresence(roomId);
   });
 
-  socket.on('LEAVE_BOARD', ({ boardId }) => {
+  socket.on('LEAVE_BOARD', ({ boardId } = {}) => {
     if (!boardId) return;
     const roomId = boardId.toString();
     socket.leave(roomId);
+    if (socket.data.boardId === roomId) {
+      socket.data.boardId = null;
+    }
     if (boardViewers.has(roomId)) {
       boardViewers.get(roomId).delete(socket.id);
+      if (boardViewers.get(roomId).size === 0) {
+        boardViewers.delete(roomId);
+      }
       emitPresence(roomId);
     }
   });
@@ -86,6 +108,9 @@ io.on('connection', (socket) => {
     const roomId = socket.data.boardId;
     if (roomId && boardViewers.has(roomId)) {
       boardViewers.get(roomId).delete(socket.id);
+      if (boardViewers.get(roomId).size === 0) {
+        boardViewers.delete(roomId);
+      }
       emitPresence(roomId);
     }
     console.log(`Socket disconnected: ${socket.id}`);

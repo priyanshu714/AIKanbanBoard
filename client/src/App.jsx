@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from './api';
+import socket from './socket';
 import { useBoardStore } from './store/useBoardStore';
 import Navbar from './components/Navbar';
 import Board from './components/Board';
@@ -88,7 +89,6 @@ export default function App() {
 
   const handleSelectBoard = (newBoardId) => {
     if (!newBoardId || newBoardId === boardId) return;
-    unbindSocketEvents(boardId);
     setSelectedTaskId(null);
     localStorage.setItem('kanban_board_id', newBoardId);
     setBoardId(newBoardId);
@@ -117,6 +117,7 @@ export default function App() {
 
   const handleLogout = () => {
     unbindSocketEvents(boardId);
+    socket.disconnect();
     localStorage.removeItem('kanban_token');
     localStorage.removeItem('kanban_board_id');
     setUser(null);

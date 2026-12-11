@@ -66,13 +66,9 @@ export const useBoardStore = create((set, get) => ({
 
   // Subscribe to Socket.IO events for active board
   bindSocketEvents: (boardId, currentUser) => {
-    if (!socket.connected) {
-      socket.connect();
-    }
-
-    socket.emit('JOIN_BOARD', { boardId, user: currentUser });
-
     // Clean up any stale listeners before attaching
+    socket.off('connect');
+    socket.off('connect_error');
     socket.off('TASK_CREATED');
     socket.off('TASK_UPDATED');
     socket.off('TASK_MOVED');
@@ -80,6 +76,16 @@ export const useBoardStore = create((set, get) => ({
     socket.off('ACTIVITY_CREATED');
     socket.off('MEMBER_UPDATED');
     socket.off('PRESENCE_UPDATED');
+
+    const joinBoardRoom = () => {
+      socket.emit('JOIN_BOARD', { boardId, user: currentUser });
+    };
+
+    // Re-join room on every connect/reconnect so real-time sync & presence survive drops/restarts
+    socket.on('connect', joinBoardRoom);
+    socket.on('connect_error', (err) => {
+      console.error('Socket connection error:', err.message);
+    });
 
     socket.on('TASK_CREATED', ({ task }) => {
       set((state) => {
@@ -128,14 +134,22 @@ export const useBoardStore = create((set, get) => ({
     });
 
     socket.on('PRESENCE_UPDATED', ({ users }) => {
-      set({ onlineUsers: users });
+      set({ onlineUsers: users || [] });
     });
+
+    if (socket.connected) {
+      joinBoardRoom();
+    } else {
+      socket.connect();
+    }
   },
 
   unbindSocketEvents: (boardId) => {
-    if (boardId) {
+    if (boardId && socket.connected) {
       socket.emit('LEAVE_BOARD', { boardId });
     }
+    socket.off('connect');
+    socket.off('connect_error');
     socket.off('TASK_CREATED');
     socket.off('TASK_UPDATED');
     socket.off('TASK_MOVED');
@@ -143,6 +157,7 @@ export const useBoardStore = create((set, get) => ({
     socket.off('ACTIVITY_CREATED');
     socket.off('MEMBER_UPDATED');
     socket.off('PRESENCE_UPDATED');
+    set({ onlineUsers: [] });
   },
 
   // Optimistic move with automatic rollback on API failure
